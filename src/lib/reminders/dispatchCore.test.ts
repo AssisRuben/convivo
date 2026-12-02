@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { localClock } from "@/lib/reminders/dispatchCore";
+import { ROUTINE_REMINDER_CATCHUP_MINUTES, isRoutineReminderDue, localClock } from "@/lib/reminders/dispatchCore";
+
+describe("isRoutineReminderDue", () => {
+  const at = (h: number, m: number) => h * 60 + m;
+
+  it("não manda antes do horário", () => {
+    expect(isRoutineReminderDue(at(8, 0), at(7, 59))).toBe(false);
+    expect(isRoutineReminderDue(at(8, 0), at(7, 55))).toBe(false);
+  });
+
+  it("manda no minuto do horário", () => {
+    expect(isRoutineReminderDue(at(8, 0), at(8, 0))).toBe(true);
+  });
+
+  it("rodada atrasada ainda manda, até o limite de recuperação", () => {
+    expect(isRoutineReminderDue(at(8, 0), at(8, 12))).toBe(true);
+    expect(isRoutineReminderDue(at(8, 0), at(8, 0) + ROUTINE_REMINDER_CATCHUP_MINUTES)).toBe(true);
+    expect(isRoutineReminderDue(at(8, 0), at(8, 0) + ROUTINE_REMINDER_CATCHUP_MINUTES + 1)).toBe(false);
+  });
+});
 
 describe("localClock", () => {
   it("16:15 UTC é 13:15 em Brasília", () => {

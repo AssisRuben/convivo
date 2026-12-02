@@ -1,11 +1,10 @@
 name: Dispatch reminders
 
-# Não existe cron nativo no EasyPanel usado pra hospedar o backend — esse
-# workflow supre isso, chamando a rota que dispara os lembretes (rotina,
-# medicamento acabando, dicas de meta, e agora Pílulas de sabedoria /
-# Gotas de Fé). GitHub Actions não garante o minuto exato do "schedule"
-# (pode atrasar alguns minutos em repositórios pouco ativos) — a própria
-# rota já tem tolerância de alguns minutos pra compensar isso.
+# RESERVA. Quem chama a rota dos lembretes a cada minuto é o próprio
+# servidor (agendador interno em server.js). Este workflow ficou só como
+# segunda via: o GitHub não respeita o "*/5" em repositório pouco ativo —
+# na prática rodava a cada 4–20 horas. A rota é idempotente, então rodar
+# pelos dois lados não duplica lembrete.
 on:
   schedule:
     - cron: "*/5 * * * *"

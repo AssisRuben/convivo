@@ -32,7 +32,8 @@ app.use(
   })
 );
 
-app.use(morgan("tiny"));
+// A chamada do agendador interno (abaixo) a cada minuto não entra no log.
+app.use(morgan("tiny", { skip: (req) => req.get("x-internal-cron") === "1" }));
 
 // Fuso horário do celular (header X-Timezone, mandado pelo app em toda
 // chamada) disponível pra requisição inteira — "hoje" e "agora" no backend
@@ -68,4 +69,55 @@ const port = process.env.PORT || 3000;
 
 app.listen(port, () => {
   console.log(`Express server listening on port ${port}`);
+  startInternalCron();
 });
+
+// Agendador dos lembretes dentro do próprio servidor: chama a rota do cron
+// no começo de cada minuto. O "*/5" do GitHub Actions (cron-reminders.yml)
+// rodava, na prática, a cada 4–20 horas — e a rota só pega o lembrete
+// perto do horário, então quase todos se perdiam. O workflow fica como
+// reserva (a rota é idempotente). INTERNAL_CRON=off desliga (ex.: se um
+// dia houver mais de uma réplica e só uma deva agendar).
+const CRON_PATH = "/api/cron/dispatch-reminders";
+const CRON_OFFSET_MS = 5_000; // uns segundos depois da virada do minuto
+const CRON_TIMEOUT_MS = 55_000;
+
+function startInternalCron() {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || process.env.INTERNAL_CRON === "off") {
+    console.log("[cron] agendador interno desligado");
+    return;
+  }
+
+  let running = false;
+  const tick = async () => {
+    // rodada anterior ainda em andamento (banco lento): pula esta
+    if (running) return;
+    running = true;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}${CRON_PATH}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${secret}`, "x-internal-cron": "1" },
+        signal: AbortSignal.timeout(CRON_TIMEOUT_MS),
+      });
+      const body = await res.text();
+      if (!res.ok) {
+        console.error(`[cron] HTTP ${res.status}: ${body.slice(0, 300)}`);
+      } else if (/":[1-9]/.test(body)) {
+        // só loga rodada que fez alguma coisa
+        console.log(`[cron] ${body}`);
+      }
+    } catch (error) {
+      console.error("[cron] falha:", error?.message ?? error);
+    } finally {
+      running = false;
+    }
+  };
+
+  const msToNextMinute = 60_000 - (Date.now() % 60_000) + CRON_OFFSET_MS;
+  setTimeout(() => {
+    tick();
+    setInterval(tick, 60_000);
+  }, msToNextMinute);
+  console.log("[cron] agendador interno ligado (a cada minuto)");
+}

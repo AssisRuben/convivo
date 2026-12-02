@@ -20,10 +20,20 @@ import { isNextChapterAvailable as isNextWisdomChapterAvailable } from "@/lib/wi
 import { isNextChapterAvailable as isNextFaithChapterAvailable } from "@/lib/faith/faithCore";
 import { getReadingChapterCount } from "@/lib/reading/readingContent";
 
-// O disparo não roda exatamente no minuto do horário cadastrado (depende
-// de com que frequência o cron externo chama essa rota) — essa tolerância
-// evita perder o lembrete se o cron rodar, por exemplo, a cada 5 minutos.
+// Pílulas/Gotas de Fé (08:00): janela em volta do horário, como sempre foi.
 const REMINDER_TOLERANCE_MINUTES = 5;
+
+// Lembrete de rotina pelo servidor: nunca ANTES do horário, e se a rodada
+// atrasar (deploy reiniciando o servidor, banco lento) ainda sai até este
+// tanto depois — antes era ±5 min, e uma rodada que atrasasse mais que
+// isso perdia o lembrete do dia de vez.
+export const ROUTINE_REMINDER_CATCHUP_MINUTES = 30;
+
+/** Hora de mandar o lembrete de rotina pelo servidor? Pura. */
+export function isRoutineReminderDue(itemMinutes: number, nowMinutes: number): boolean {
+  const late = nowMinutes - itemMinutes;
+  return late >= 0 && late <= ROUTINE_REMINDER_CATCHUP_MINUTES;
+}
 
 // Horários (timeOfDay) são no relógio local da pessoa, mas o servidor roda
 // em UTC — getHours()/getDay() direto comparavam com a hora UTC (um
@@ -88,8 +98,7 @@ export async function dispatchDueRoutineReminders(now: Date = new Date()): Promi
     if (item.daysOfWeek.length > 0 && !item.daysOfWeek.includes(weekday)) continue;
     if (!item.timeOfDay) continue;
 
-    const itemMinutes = parseTimeOfDay(item.timeOfDay);
-    if (Math.abs(itemMinutes - nowMinutes) > REMINDER_TOLERANCE_MINUTES) continue;
+    if (!isRoutineReminderDue(parseTimeOfDay(item.timeOfDay), nowMinutes)) continue;
 
     try {
       // Registra ANTES de enviar: se duas rodadas do cron se sobrepõem, a
