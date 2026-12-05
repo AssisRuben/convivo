@@ -1,0 +1,27 @@
+# Segredos locais nunca entram na imagem.
+.env
+.env.*
+*.pem
+*.key
+*.jks
+*.p8
+*.p12
+google-services.json
+
+# Gerados/locais — a imagem refaz tudo do zero.
+node_modules
+dist
+.expo
+src/lib/generated/prisma
+android
+ios
+
+# Nada disso é usado pelo servidor.
+.git
+.github
+.claude
+.vscode
+n8n
+assets/*.md
+assets/*.csv
+*.md
